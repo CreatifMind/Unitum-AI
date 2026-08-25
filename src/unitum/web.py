@@ -1,6 +1,7 @@
 """
-Embedded Web Dashboard and Real-time Visualizer for Unitum-AI.
-Serves a zero-dependency, ultra-modern glassmorphic SPA on localhost.
+Linear-grade, high-density Web Dashboard and Real-time Visualizer for Unitum-AI v2.0.
+Editorial minimalism inspired by Linear, Vercel, and Raycast.
+Zero AI slop. 100% developer-focused performance and multi-agent coordination.
 """
 
 from __future__ import annotations
@@ -14,38 +15,45 @@ from pathlib import Path
 from typing import Optional
 import webbrowser
 
-from unitum.db import DatabaseManager, StateEntry
+from unitum.db import DatabaseManager
 from unitum.formatter import ContextFormatter
+from unitum.locking import LockManager
+from unitum.models import FileLock, ProjectIntent, SolvedKnowledge, StateEntry
 
 HTML_DASHBOARD = """<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Unitum-AI | Cross-Agent Shared Memory Bus</title>
+    <title>Unitum-AI | Developer-First State Bus & Collision Radar</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
         :root {
-            --bg-base: #0a0c10;
-            --bg-surface: #12161f;
-            --bg-glass: rgba(18, 22, 31, 0.75);
-            --border-glass: rgba(255, 255, 255, 0.08);
-            --border-glow: rgba(99, 102, 241, 0.3);
-            --text-primary: #f8fafc;
+            --bg-base: #090a0c;
+            --bg-surface: #111317;
+            --bg-surface-elevated: #16181f;
+            --bg-surface-active: #1c1f28;
+            --border-subtle: #20232a;
+            --border-strong: #2c303a;
+            --border-focus: #3e4452;
+            --text-primary: #f1f5f9;
             --text-secondary: #94a3b8;
             --text-muted: #64748b;
-            --accent-primary: #6366f1;
-            --accent-glow: #818cf8;
-            --accent-gradient: linear-gradient(135deg, #6366f1 0%, #a855f7 50%, #ec4899 100%);
-            --emerald-accent: #10b981;
-            --emerald-glow: rgba(16, 185, 129, 0.2);
-            --amber-accent: #f59e0b;
-            --rose-accent: #f43f5e;
-            --radius-md: 14px;
-            --radius-lg: 20px;
-            --radius-sm: 8px;
+            --emerald: #10b981;
+            --emerald-subtle: rgba(16, 185, 129, 0.1);
+            --amber: #f59e0b;
+            --amber-subtle: rgba(245, 158, 11, 0.1);
+            --rose: #f43f5e;
+            --rose-subtle: rgba(244, 63, 94, 0.1);
+            --cyan: #06b6d4;
+            --cyan-subtle: rgba(6, 182, 212, 0.1);
+            --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            --font-mono: 'Geist Mono', 'JetBrains Mono', monospace;
+            --radius-xs: 4px;
+            --radius-sm: 6px;
+            --radius-md: 8px;
         }
 
         * {
@@ -55,628 +63,644 @@ HTML_DASHBOARD = """<!DOCTYPE html>
         }
 
         body {
-            font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+            font-family: var(--font-sans);
             background-color: var(--bg-base);
             color: var(--text-primary);
             min-height: 100vh;
-            background-image: 
-                radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.12) 0px, transparent 50%),
-                radial-gradient(at 100% 0%, rgba(236, 72, 153, 0.08) 0px, transparent 50%),
-                radial-gradient(at 50% 100%, rgba(16, 185, 129, 0.06) 0px, transparent 50%);
-            background-attachment: fixed;
-            overflow-x: hidden;
+            display: flex;
+            flex-direction: column;
+            -webkit-font-smoothing: antialiased;
         }
 
-        /* Top Header */
+        /* Top Bar */
         header {
+            height: 48px;
+            background: var(--bg-surface);
+            border-bottom: 1px solid var(--border-subtle);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 1.25rem;
             position: sticky;
             top: 0;
-            z-index: 100;
-            backdrop-filter: blur(20px);
-            -webkit-backdrop-filter: blur(20px);
-            background: var(--bg-glass);
-            border-bottom: 1px solid var(--border-glass);
-            padding: 1rem 2rem;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
+            z-index: 50;
         }
 
-        .brand {
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .brand-title {
+            font-family: var(--font-mono);
+            font-size: 0.85rem;
+            font-weight: 700;
+            letter-spacing: -0.01em;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .brand-pill {
+            font-size: 0.65rem;
+            padding: 2px 6px;
+            background: var(--bg-surface-active);
+            border: 1px solid var(--border-strong);
+            color: var(--text-secondary);
+            border-radius: var(--radius-xs);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .header-project {
+            font-family: var(--font-mono);
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            border-left: 1px solid var(--border-subtle);
+            padding-left: 16px;
+        }
+
+        .header-right {
             display: flex;
             align-items: center;
             gap: 12px;
         }
 
-        .brand-logo {
-            width: 40px;
-            height: 40px;
-            background: var(--accent-gradient);
-            border-radius: var(--radius-sm);
+        .status-indicator {
             display: flex;
             align-items: center;
-            justify-content: center;
-            font-size: 20px;
-            box-shadow: 0 0 25px rgba(99, 102, 241, 0.5);
-            animation: pulse-glow 3s infinite alternate;
+            gap: 6px;
+            font-size: 0.75rem;
+            font-family: var(--font-mono);
+            color: var(--emerald);
         }
 
-        @keyframes pulse-glow {
-            0% { box-shadow: 0 0 15px rgba(99, 102, 241, 0.3); }
-            100% { box-shadow: 0 0 30px rgba(168, 85, 247, 0.6); }
+        .status-dot {
+            width: 6px;
+            height: 6px;
+            background: var(--emerald);
+            border-radius: 50%;
+            box-shadow: 0 0 8px var(--emerald);
         }
 
-        .brand-title {
-            font-size: 1.35rem;
-            font-weight: 700;
-            letter-spacing: -0.02em;
-            background: linear-gradient(to right, #ffffff, #cbd5e1);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-        }
-
-        .brand-badge {
-            font-size: 0.7rem;
-            background: rgba(99, 102, 241, 0.15);
-            border: 1px solid var(--border-glow);
-            color: var(--accent-glow);
-            padding: 2px 8px;
-            border-radius: 20px;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            font-weight: 600;
-        }
-
-        .header-controls {
-            display: flex;
-            align-items: center;
+        /* Metrics Ribbon */
+        .metrics-bar {
+            background: var(--bg-base);
+            border-bottom: 1px solid var(--border-subtle);
+            padding: 0.75rem 1.25rem;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
             gap: 1rem;
         }
 
-        .live-pill {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            font-size: 0.85rem;
-            background: var(--emerald-glow);
-            border: 1px solid rgba(16, 185, 129, 0.3);
-            color: var(--emerald-accent);
-            padding: 6px 14px;
-            border-radius: 30px;
-            font-weight: 500;
-        }
-
-        .live-dot {
-            width: 8px;
-            height: 8px;
-            background-color: var(--emerald-accent);
-            border-radius: 50%;
-            box-shadow: 0 0 10px var(--emerald-accent);
-            animation: blink 1.5s infinite;
-        }
-
-        @keyframes blink {
-            0%, 100% { opacity: 1; transform: scale(1); }
-            50% { opacity: 0.4; transform: scale(0.8); }
-        }
-
-        .btn-refresh {
-            background: var(--bg-surface);
-            border: 1px solid var(--border-glass);
-            color: var(--text-secondary);
-            padding: 8px 16px;
-            border-radius: var(--radius-sm);
-            font-size: 0.85rem;
-            font-weight: 500;
-            cursor: pointer;
-            transition: all 0.2s ease;
-            font-family: inherit;
-        }
-
-        .btn-refresh:hover {
-            color: var(--text-primary);
-            border-color: var(--accent-glow);
-            background: rgba(99, 102, 241, 0.1);
-        }
-
-        /* Container & Grid */
-        .dashboard-container {
-            max-width: 1440px;
-            margin: 2rem auto;
-            padding: 0 2rem;
-            display: flex;
-            flex-direction: column;
-            gap: 2rem;
-        }
-
-        /* Stats Bar */
-        .stats-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-            gap: 1.25rem;
-        }
-
-        .stat-card {
-            background: var(--bg-glass);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            border: 1px solid var(--border-glass);
-            border-radius: var(--radius-md);
-            padding: 1.25rem 1.5rem;
+        .metric-cell {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            transition: transform 0.2s ease, border-color 0.2s ease;
-        }
-
-        .stat-card:hover {
-            transform: translateY(-2px);
-            border-color: var(--border-glow);
-        }
-
-        .stat-info {
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-        }
-
-        .stat-label {
-            font-size: 0.8rem;
-            color: var(--text-secondary);
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            font-weight: 600;
-        }
-
-        .stat-value {
-            font-size: 1.8rem;
-            font-weight: 700;
-            color: var(--text-primary);
-            font-family: 'JetBrains Mono', monospace;
-        }
-
-        .stat-icon {
-            width: 46px;
-            height: 46px;
+            padding: 0.5rem 0.75rem;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
             border-radius: var(--radius-sm);
-            background: rgba(255, 255, 255, 0.03);
-            border: 1px solid var(--border-glass);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1.4rem;
         }
 
-        /* Main Workspace 2-Column Layout */
-        .workspace-grid {
+        .metric-label {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            font-weight: 500;
+        }
+
+        .metric-value {
+            font-family: var(--font-mono);
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        /* Main Workspace Layout */
+        .workspace {
             display: grid;
-            grid-template-columns: 1fr 400px;
-            gap: 2rem;
-            align-items: start;
+            grid-template-columns: 1fr 380px;
+            flex: 1;
+            overflow: hidden;
         }
 
-        @media (max-width: 1080px) {
-            .workspace-grid {
+        @media (max-width: 1100px) {
+            .workspace {
                 grid-template-columns: 1fr;
             }
         }
 
-        /* Section Cards */
-        .panel-card {
-            background: var(--bg-glass);
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
-            border: 1px solid var(--border-glass);
-            border-radius: var(--radius-lg);
-            padding: 1.75rem;
+        .main-content {
+            padding: 1.25rem;
+            overflow-y: auto;
             display: flex;
             flex-direction: column;
             gap: 1.25rem;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
-            margin-bottom: 2rem;
         }
 
-        .panel-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            border-bottom: 1px solid var(--border-glass);
-            padding-bottom: 1rem;
-        }
-
-        .panel-title {
-            font-size: 1.15rem;
-            font-weight: 600;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-
-        /* Active Focus Cards */
-        .agents-list {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-            gap: 1rem;
-        }
-
-        .agent-card {
-            background: rgba(255, 255, 255, 0.02);
-            border: 1px solid var(--border-glass);
-            border-radius: var(--radius-md);
+        .sidebar {
+            background: var(--bg-surface);
+            border-left: 1px solid var(--border-subtle);
             padding: 1.25rem;
+            overflow-y: auto;
             display: flex;
             flex-direction: column;
-            gap: 10px;
-            transition: all 0.2s ease;
+            gap: 1.25rem;
         }
 
-        .agent-card:hover {
-            border-color: var(--border-glow);
-            background: rgba(99, 102, 241, 0.04);
+        /* Section Container */
+        .section-box {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-sm);
+            overflow: hidden;
         }
 
-        .agent-header {
+        .section-header {
+            padding: 0.65rem 1rem;
+            background: var(--bg-surface-elevated);
+            border-bottom: 1px solid var(--border-subtle);
             display: flex;
-            justify-content: space-between;
             align-items: center;
+            justify-content: space-between;
         }
 
-        .agent-tag {
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 0.85rem;
-            font-weight: 600;
-            color: var(--accent-glow);
-            background: rgba(99, 102, 241, 0.1);
-            padding: 3px 10px;
-            border-radius: 6px;
-            border: 1px solid rgba(99, 102, 241, 0.2);
-        }
-
-        .status-badge {
-            font-size: 0.75rem;
-            padding: 3px 8px;
-            border-radius: 12px;
+        .section-title {
+            font-size: 0.8rem;
             font-weight: 600;
             text-transform: uppercase;
             letter-spacing: 0.04em;
-        }
-
-        .status-in_progress {
-            background: rgba(99, 102, 241, 0.15);
-            color: #818cf8;
-            border: 1px solid rgba(99, 102, 241, 0.3);
-        }
-        .status-completed {
-            background: rgba(16, 185, 129, 0.15);
-            color: #34d399;
-            border: 1px solid rgba(16, 185, 129, 0.3);
-        }
-        .status-blocked {
-            background: rgba(244, 63, 94, 0.15);
-            color: #fb7185;
-            border: 1px solid rgba(244, 63, 94, 0.3);
-        }
-        .status-pivot {
-            background: rgba(245, 158, 11, 0.15);
-            color: #fbbf24;
-            border: 1px solid rgba(245, 158, 11, 0.3);
-        }
-
-        .agent-task {
-            font-size: 0.95rem;
-            line-height: 1.45;
-            color: var(--text-primary);
-        }
-
-        .agent-files {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 6px;
-            margin-top: 4px;
-        }
-
-        .file-pill {
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 0.7rem;
-            background: rgba(255, 255, 255, 0.04);
-            border: 1px solid var(--border-glass);
             color: var(--text-secondary);
-            padding: 2px 6px;
-            border-radius: 4px;
-        }
-
-        /* Timeline Items */
-        .timeline-container {
             display: flex;
-            flex-direction: column;
-            gap: 1rem;
-        }
-
-        .timeline-item {
-            position: relative;
-            background: rgba(255, 255, 255, 0.02);
-            border: 1px solid var(--border-glass);
-            border-radius: var(--radius-md);
-            padding: 1.25rem;
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-            transition: all 0.2s ease;
-        }
-
-        .timeline-item:hover {
-            background: rgba(255, 255, 255, 0.035);
-            border-color: rgba(255, 255, 255, 0.12);
-        }
-
-        .timeline-meta {
-            display: flex;
-            justify-content: space-between;
             align-items: center;
-            font-size: 0.8rem;
+            gap: 8px;
+        }
+
+        .section-badge {
+            font-family: var(--font-mono);
+            font-size: 0.7rem;
+            padding: 1px 6px;
+            border-radius: var(--radius-xs);
+            background: var(--bg-surface);
+            border: 1px solid var(--border-strong);
             color: var(--text-muted);
         }
 
-        .timeline-timestamp {
-            font-family: 'JetBrains Mono', monospace;
+        /* Data Tables */
+        .dense-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.8rem;
+            text-align: left;
         }
 
-        .timeline-task {
-            font-size: 1rem;
+        .dense-table th {
+            padding: 0.5rem 1rem;
+            font-size: 0.7rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            border-bottom: 1px solid var(--border-subtle);
+            background: rgba(255, 255, 255, 0.01);
+        }
+
+        .dense-table td {
+            padding: 0.6rem 1rem;
+            border-bottom: 1px solid var(--border-subtle);
+            vertical-align: top;
+        }
+
+        .dense-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .dense-table tr:hover td {
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        .path-badge {
+            font-family: var(--font-mono);
+            font-size: 0.75rem;
+            color: var(--cyan);
+            background: var(--cyan-subtle);
+            padding: 2px 6px;
+            border-radius: var(--radius-xs);
+            border: 1px solid rgba(6, 182, 212, 0.2);
+        }
+
+        .agent-badge {
+            font-family: var(--font-mono);
+            font-size: 0.75rem;
             font-weight: 500;
             color: var(--text-primary);
+            background: var(--bg-surface-active);
+            padding: 2px 6px;
+            border-radius: var(--radius-xs);
+            border: 1px solid var(--border-strong);
         }
 
-        .timeline-details {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-            margin-top: 4px;
-            padding-top: 8px;
-            border-top: 1px solid rgba(255, 255, 255, 0.04);
-        }
-
-        .detail-row {
-            font-size: 0.85rem;
-            line-height: 1.4;
-            display: flex;
-            align-items: baseline;
-            gap: 8px;
-        }
-
-        .detail-label {
+        .status-badge {
+            font-family: var(--font-mono);
+            font-size: 0.65rem;
+            padding: 2px 6px;
+            border-radius: var(--radius-xs);
+            text-transform: uppercase;
             font-weight: 600;
-            color: var(--text-secondary);
-            min-width: 85px;
+            letter-spacing: 0.04em;
         }
 
-        .detail-content {
+        .status-in_progress { background: var(--cyan-subtle); color: var(--cyan); }
+        .status-completed { background: var(--emerald-subtle); color: var(--emerald); }
+        .status-blocked { background: var(--rose-subtle); color: var(--rose); }
+        .status-pivot { background: var(--amber-subtle); color: var(--amber); }
+
+        /* Search Input */
+        .search-bar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 0.5rem 1rem;
+            background: var(--bg-surface);
+            border-bottom: 1px solid var(--border-subtle);
+        }
+
+        .search-input {
+            flex: 1;
+            background: var(--bg-base);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-xs);
+            padding: 6px 10px;
             color: var(--text-primary);
+            font-family: var(--font-mono);
+            font-size: 0.8rem;
         }
 
-        /* Sidebar Interactive Logger */
+        .search-input:focus {
+            outline: none;
+            border-color: var(--border-focus);
+        }
+
+        /* Forms */
         .form-group {
             display: flex;
             flex-direction: column;
-            gap: 6px;
+            gap: 4px;
+            margin-bottom: 0.75rem;
         }
 
         .form-label {
-            font-size: 0.8rem;
-            color: var(--text-secondary);
-            font-weight: 500;
+            font-size: 0.7rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            letter-spacing: 0.04em;
         }
 
         .form-control {
-            background: rgba(0, 0, 0, 0.4);
-            border: 1px solid var(--border-glass);
-            border-radius: var(--radius-sm);
-            padding: 10px 12px;
+            background: var(--bg-base);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-xs);
+            padding: 6px 8px;
             color: var(--text-primary);
-            font-family: inherit;
-            font-size: 0.9rem;
-            transition: all 0.2s ease;
+            font-family: var(--font-sans);
+            font-size: 0.8rem;
         }
 
         .form-control:focus {
             outline: none;
-            border-color: var(--accent-primary);
-            box-shadow: 0 0 12px rgba(99, 102, 241, 0.3);
+            border-color: var(--border-focus);
         }
 
         select.form-control {
-            cursor: pointer;
+            font-family: var(--font-mono);
         }
 
-        .btn-submit {
-            background: var(--accent-gradient);
-            border: none;
+        .btn-action {
+            background: var(--bg-surface-active);
+            border: 1px solid var(--border-strong);
+            color: var(--text-primary);
+            padding: 6px 12px;
+            border-radius: var(--radius-xs);
+            font-size: 0.75rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background 0.15s ease;
+            font-family: var(--font-sans);
+        }
+
+        .btn-action:hover {
+            background: var(--border-strong);
+        }
+
+        .btn-primary {
+            background: #2563eb;
+            border-color: #3b82f6;
             color: white;
-            padding: 12px 20px;
-            border-radius: var(--radius-sm);
-            font-weight: 600;
-            font-size: 0.95rem;
-            cursor: pointer;
-            transition: all 0.2s ease;
-            box-shadow: 0 4px 20px rgba(99, 102, 241, 0.4);
-            font-family: inherit;
-            margin-top: 6px;
         }
 
-        .btn-submit:hover {
-            transform: translateY(-1px);
-            box-shadow: 0 6px 25px rgba(99, 102, 241, 0.6);
+        .btn-primary:hover {
+            background: #1d4ed8;
         }
 
-        .btn-submit:active {
-            transform: translateY(0);
+        .btn-danger {
+            background: var(--rose-subtle);
+            border-color: rgba(244, 63, 94, 0.3);
+            color: var(--rose);
+            padding: 2px 6px;
+            font-size: 0.7rem;
         }
 
-        /* Code Mirror Drawer */
-        .mirror-box {
-            background: rgba(0, 0, 0, 0.5);
-            border: 1px solid var(--border-glass);
-            border-radius: var(--radius-sm);
-            padding: 1rem;
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 0.8rem;
-            color: #cbd5e1;
-            max-height: 240px;
-            overflow-y: auto;
-            white-space: pre-wrap;
-            line-height: 1.5;
+        .btn-danger:hover {
+            background: rgba(244, 63, 94, 0.2);
         }
 
         .empty-state {
+            padding: 1.5rem;
             text-align: center;
-            padding: 2rem;
             color: var(--text-muted);
-            font-size: 0.9rem;
+            font-size: 0.8rem;
+        }
+
+        /* Tabs */
+        .tab-bar {
+            display: flex;
+            border-bottom: 1px solid var(--border-subtle);
+            background: var(--bg-surface-elevated);
+        }
+
+        .tab-btn {
+            padding: 6px 12px;
+            font-size: 0.75rem;
+            font-weight: 500;
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            cursor: pointer;
+            border-bottom: 2px solid transparent;
+            font-family: var(--font-sans);
+        }
+
+        .tab-btn.active {
+            color: var(--text-primary);
+            border-bottom-color: var(--text-primary);
+            background: var(--bg-surface);
         }
     </style>
 </head>
 <body>
 
     <header>
-        <div class="brand">
-            <div class="brand-logo">⚡</div>
-            <div>
-                <span class="brand-title">Unitum-AI</span>
-                <span class="brand-badge">State Bus</span>
+        <div class="header-left">
+            <div class="brand-title">
+                <span>UNITUM-AI</span>
+                <span class="brand-pill">v2.0</span>
             </div>
+            <div class="header-project" id="projectLabel">Project: default</div>
         </div>
 
-        <div class="header-controls">
-            <div class="live-pill">
-                <div class="live-dot"></div>
-                <span id="liveStatus">Active Socket</span>
+        <div class="header-right">
+            <div class="status-indicator">
+                <div class="status-dot"></div>
+                <span>FTS5 STATE BUS ACTIVE</span>
             </div>
-            <button class="btn-refresh" onclick="loadState()">↻ Refresh</button>
+            <button class="btn-action" onclick="refreshAll()">↻ Sync</button>
         </div>
     </header>
 
-    <div class="dashboard-container">
+    <!-- Metrics Ribbon -->
+    <div class="metrics-bar">
+        <div class="metric-cell">
+            <span class="metric-label">Active Resource Leases</span>
+            <span class="metric-value" id="metricLocks" style="color: var(--rose);">0</span>
+        </div>
+        <div class="metric-cell">
+            <span class="metric-label">Architecture Constraints</span>
+            <span class="metric-value" id="metricIntents" style="color: var(--cyan);">0</span>
+        </div>
+        <div class="metric-cell">
+            <span class="metric-label">Solved Fixes & Nuances</span>
+            <span class="metric-value" id="metricKnowledge" style="color: var(--emerald);">0</span>
+        </div>
+        <div class="metric-cell">
+            <span class="metric-label">Discovered Dead Ends</span>
+            <span class="metric-value" id="metricDeadEnds" style="color: var(--amber);">0</span>
+        </div>
+    </div>
+
+    <!-- Main Workspace -->
+    <div class="workspace">
         
-        <!-- Metrics Ribbon -->
-        <div class="stats-grid">
-            <div class="stat-card">
-                <div class="stat-info">
-                    <span class="stat-label">Active Agents</span>
-                    <span class="stat-value" id="metricAgents">0</span>
+        <!-- Left Column -->
+        <div class="main-content">
+            
+            <!-- Pillar 3: Active Locks & Collision Radar -->
+            <div class="section-box">
+                <div class="section-header">
+                    <div class="section-title">
+                        <span>🔒 Active Resource Leases & Collision Radar</span>
+                    </div>
+                    <span class="section-badge" id="locksBadge">0 Locks</span>
                 </div>
-                <div class="stat-icon">🤖</div>
+                <table class="dense-table" id="locksTable">
+                    <thead>
+                        <tr>
+                            <th style="width: 35%;">Locked File Path</th>
+                            <th style="width: 18%;">Holder Agent</th>
+                            <th>Active Intent</th>
+                            <th style="width: 18%;">Expires At (UTC)</th>
+                            <th style="width: 10%;">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="locksBody">
+                        <tr><td colspan="5" class="empty-state">No active file locks. All file trees unlocked.</td></tr>
+                    </tbody>
+                </table>
             </div>
-            <div class="stat-card">
-                <div class="stat-info">
-                    <span class="stat-label">Ongoing Tasks</span>
-                    <span class="stat-value" id="metricTasks">0</span>
+
+            <!-- Pillar 2: Searchable Knowledge Base & Dead Ends -->
+            <div class="section-box">
+                <div class="section-header">
+                    <div class="section-title">
+                        <span>💡 Solved Knowledge & Dead-End Registry</span>
+                    </div>
+                    <span class="section-badge" id="knowledgeBadge">0 Records</span>
                 </div>
-                <div class="stat-icon">⚡</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-info">
-                    <span class="stat-label">Decisions Logged</span>
-                    <span class="stat-value" id="metricDecisions">0</span>
+                <div class="search-bar">
+                    <input type="text" id="searchInput" class="search-input" placeholder="Search trigger patterns, error traces, or bug fixes (FTS5 enabled)..." oninput="handleSearch(this.value)">
                 </div>
-                <div class="stat-icon">🏛️</div>
+                <table class="dense-table" id="knowledgeTable">
+                    <thead>
+                        <tr>
+                            <th style="width: 12%;">Type</th>
+                            <th style="width: 30%;">Trigger / Pattern</th>
+                            <th>Root Cause & Resolution</th>
+                            <th style="width: 14%;">Agent</th>
+                        </tr>
+                    </thead>
+                    <tbody id="knowledgeBody">
+                        <tr><td colspan="4" class="empty-state">Loading knowledge base...</td></tr>
+                    </tbody>
+                </table>
             </div>
-            <div class="stat-card">
-                <div class="stat-info">
-                    <span class="stat-label">Learnings Recorded</span>
-                    <span class="stat-value" id="metricLearnings">0</span>
+
+            <!-- Pillar 1: Repository Intent & Architecture Constraints -->
+            <div class="section-box">
+                <div class="section-header">
+                    <div class="section-title">
+                        <span>🏛️ Repository Intent & Architectural Constraints</span>
+                    </div>
+                    <span class="section-badge" id="intentsBadge">0 Rules</span>
                 </div>
-                <div class="stat-icon">💡</div>
+                <table class="dense-table" id="intentsTable">
+                    <thead>
+                        <tr>
+                            <th style="width: 15%;">Category</th>
+                            <th style="width: 25%;">Constraint Title</th>
+                            <th>Rule Body</th>
+                            <th style="width: 15%;">Enforced By</th>
+                        </tr>
+                    </thead>
+                    <tbody id="intentsBody">
+                        <tr><td colspan="4" class="empty-state">No constraints recorded.</td></tr>
+                    </tbody>
+                </table>
             </div>
+
+            <!-- Activity Stream -->
+            <div class="section-box">
+                <div class="section-header">
+                    <div class="section-title">
+                        <span>📜 Multi-Agent Session Stream</span>
+                    </div>
+                    <span class="section-badge" id="eventsBadge">0 Events</span>
+                </div>
+                <table class="dense-table" id="timelineTable">
+                    <thead>
+                        <tr>
+                            <th style="width: 16%;">Timestamp (UTC)</th>
+                            <th style="width: 16%;">Agent</th>
+                            <th style="width: 12%;">Status</th>
+                            <th>Task / Decisions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="timelineBody">
+                        <tr><td colspan="4" class="empty-state">Loading activity timeline...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
         </div>
 
-        <!-- Main Workspace Grid -->
-        <div class="workspace-grid">
+        <!-- Right Column: Dispatch Panel -->
+        <div class="sidebar">
             
-            <!-- Left Column: Active Focus & Timeline -->
-            <div>
-                <!-- Active Focus Section -->
-                <div class="panel-card">
-                    <div class="panel-header">
-                        <h2 class="panel-title">⚡ Current Agent Focus & Blockers</h2>
-                        <span style="font-size: 0.8rem; color: var(--text-muted);">Real-time memory sync</span>
-                    </div>
-                    <div class="agents-list" id="activeAgentsList">
-                        <div class="empty-state">Loading active agents...</div>
-                    </div>
+            <div class="section-box">
+                <div class="tab-bar">
+                    <button class="tab-btn active" onclick="setTab('lock')">Acquire Lease</button>
+                    <button class="tab-btn" onclick="setTab('dead_end')">Record Dead End</button>
+                    <button class="tab-btn" onclick="setTab('log')">Log Task</button>
                 </div>
 
-                <!-- Timeline Section -->
-                <div class="panel-card">
-                    <div class="panel-header">
-                        <h2 class="panel-title">📜 Cross-Agent Activity Stream</h2>
-                        <span style="font-size: 0.8rem; color: var(--text-muted);">Chronological state log</span>
-                    </div>
-                    <div class="timeline-container" id="timelineList">
-                        <div class="empty-state">Loading timeline...</div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Right Column: Interactive Logger & Live Mirror -->
-            <div>
-                <!-- Quick State Logger -->
-                <div class="panel-card">
-                    <div class="panel-header">
-                        <h2 class="panel-title">🚀 Dispatch Agent State</h2>
-                    </div>
-                    <form id="logForm" onsubmit="handleLogSubmit(event)" style="display: flex; flex-direction: column; gap: 1rem;">
+                <div style="padding: 1rem;">
+                    
+                    <!-- Tab 1: Lock Form -->
+                    <form id="lockForm" onsubmit="handleLockSubmit(event)">
                         <div class="form-group">
-                            <label class="form-label">Agent Identifier</label>
-                            <select id="agentId" class="form-control">
+                            <label class="form-label">File Path to Lease</label>
+                            <input type="text" id="lockPath" class="form-control" placeholder="src/unitum/db.py" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Agent ID</label>
+                            <select id="lockAgent" class="form-control">
                                 <option value="cursor-agent">cursor-agent</option>
                                 <option value="claude-code">claude-code</option>
                                 <option value="gemini-cli">gemini-cli</option>
                                 <option value="human-dev">human-dev</option>
-                                <option value="codex-worker">codex-worker</option>
                             </select>
                         </div>
+                        <div class="form-group">
+                            <label class="form-label">Active Intent</label>
+                            <input type="text" id="lockIntent" class="form-control" placeholder="Refactoring schema models" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Lease Duration (seconds)</label>
+                            <input type="number" id="lockTTL" class="form-control" value="300">
+                        </div>
+                        <button type="submit" class="btn-action btn-primary" style="width: 100%;">Acquire Exclusive Lease</button>
+                    </form>
 
+                    <!-- Tab 2: Dead End Form -->
+                    <form id="deadEndForm" onsubmit="handleDeadEndSubmit(event)" style="display: none;">
+                        <div class="form-group">
+                            <label class="form-label">Trigger / Problem Pattern</label>
+                            <input type="text" id="deTrigger" class="form-control" placeholder="urllib3 LibreSSL error on macOS" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Root Cause (Why it failed)</label>
+                            <input type="text" id="deCause" class="form-control" placeholder="System python compiled against LibreSSL 2.8.3" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Working Fix / Alternative</label>
+                            <input type="text" id="deFix" class="form-control" placeholder="Add warnings.filterwarnings in __init__.py" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Agent ID</label>
+                            <select id="deAgent" class="form-control">
+                                <option value="claude-code">claude-code</option>
+                                <option value="cursor-agent">cursor-agent</option>
+                                <option value="gemini-cli">gemini-cli</option>
+                                <option value="human-dev">human-dev</option>
+                            </select>
+                        </div>
+                        <button type="submit" class="btn-action btn-primary" style="width: 100%;">Record Dead End</button>
+                    </form>
+
+                    <!-- Tab 3: Quick Log Form -->
+                    <form id="logForm" onsubmit="handleLogSubmit(event)" style="display: none;">
+                        <div class="form-group">
+                            <label class="form-label">Agent ID</label>
+                            <select id="logAgent" class="form-control">
+                                <option value="cursor-agent">cursor-agent</option>
+                                <option value="claude-code">claude-code</option>
+                                <option value="gemini-cli">gemini-cli</option>
+                                <option value="human-dev">human-dev</option>
+                            </select>
+                        </div>
                         <div class="form-group">
                             <label class="form-label">Status</label>
-                            <select id="taskStatus" class="form-control">
+                            <select id="logStatus" class="form-control">
                                 <option value="in_progress">in_progress</option>
                                 <option value="completed">completed</option>
                                 <option value="blocked">blocked</option>
                                 <option value="pivot">pivot</option>
                             </select>
                         </div>
-
                         <div class="form-group">
-                            <label class="form-label">Active Task / Focus</label>
-                            <input type="text" id="taskInput" class="form-control" placeholder="e.g. Refactor auth service to RS256 JWT" required>
+                            <label class="form-label">Task Summary</label>
+                            <input type="text" id="logTask" class="form-control" placeholder="Added FTS5 full-text indexing" required>
                         </div>
-
                         <div class="form-group">
-                            <label class="form-label">Architectural Decision (Optional)</label>
-                            <input type="text" id="decisionInput" class="form-control" placeholder="e.g. Store session tokens in HttpOnly cookie">
+                            <label class="form-label">Architectural Decision</label>
+                            <input type="text" id="logDecision" class="form-control" placeholder="Use SQLite WAL for concurrency">
                         </div>
-
-                        <div class="form-group">
-                            <label class="form-label">Discovered Learning (Optional)</label>
-                            <input type="text" id="learningInput" class="form-control" placeholder="e.g. Safari drops cookies on cross-origin redirects">
-                        </div>
-
-                        <div class="form-group">
-                            <label class="form-label">Touched Files (comma-separated)</label>
-                            <input type="text" id="filesInput" class="form-control" placeholder="e.g. src/auth.py, src/api.py">
-                        </div>
-
-                        <button type="submit" class="btn-submit">⚡ Append to State Bus</button>
+                        <button type="submit" class="btn-action btn-primary" style="width: 100%;">Dispatch Log</button>
                     </form>
-                </div>
 
-                <!-- Live Auto-Mirror Preview -->
-                <div class="panel-card">
-                    <div class="panel-header">
-                        <h2 class="panel-title">📄 SHARED_CONTEXT.md</h2>
-                        <span style="font-size: 0.75rem; color: var(--text-muted); font-family: monospace;">~/.unitum/</span>
+                </div>
+            </div>
+
+            <!-- Auto-Mirror Code Drawer -->
+            <div class="section-box">
+                <div class="section-header">
+                    <div class="section-title">
+                        <span>📄 Ingestion Prompt Context</span>
                     </div>
-                    <div class="mirror-box" id="mirrorPreview">Generating prompt context...</div>
+                </div>
+                <div style="padding: 0.75rem; font-family: var(--font-mono); font-size: 0.7rem; color: var(--text-secondary); max-height: 200px; overflow-y: auto; white-space: pre-wrap;" id="contextBox">
+                    Compiling state...
                 </div>
             </div>
 
@@ -685,148 +709,235 @@ HTML_DASHBOARD = """<!DOCTYPE html>
     </div>
 
     <script>
-        async function loadState() {
-            try {
-                const res = await fetch('/api/state');
-                if (!res.ok) throw new Error('Failed to fetch state');
-                const data = await res.json();
-                renderDashboard(data);
+        let currentTab = 'lock';
 
-                const ctxRes = await fetch('/api/context');
-                if (ctxRes.ok) {
-                    const ctx = await ctxRes.text();
-                    document.getElementById('mirrorPreview').innerText = ctx;
+        function setTab(tab) {
+            currentTab = tab;
+            document.querySelectorAll('.tab-btn').forEach((btn, idx) => {
+                btn.classList.toggle('active', (tab === 'lock' && idx === 0) || (tab === 'dead_end' && idx === 1) || (tab === 'log' && idx === 2));
+            });
+            document.getElementById('lockForm').style.display = tab === 'lock' ? 'block' : 'none';
+            document.getElementById('deadEndForm').style.display = tab === 'dead_end' ? 'block' : 'none';
+            document.getElementById('logForm').style.display = tab === 'log' ? 'block' : 'none';
+        }
+
+        async function refreshAll() {
+            await Promise.all([loadState(), loadLocks(), loadKnowledge(), loadIntents(), loadContext()]);
+        }
+
+        async function loadLocks() {
+            try {
+                const res = await fetch('/api/locks');
+                const data = await res.json();
+                const locks = data.locks || [];
+                document.getElementById('metricLocks').innerText = locks.length;
+                document.getElementById('locksBadge').innerText = `${locks.length} Active`;
+
+                const tbody = document.getElementById('locksBody');
+                if (locks.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="5" class="empty-state">No active file locks. All file trees unlocked.</td></tr>';
+                } else {
+                    tbody.innerHTML = locks.map(l => {
+                        const exp = l.expires_at.replace('T', ' ').split('.')[0];
+                        return `
+                            <tr>
+                                <td><span class="path-badge">${escapeHtml(l.file_path)}</span></td>
+                                <td><span class="agent-badge">${escapeHtml(l.agent_id)}</span></td>
+                                <td>${escapeHtml(l.active_intent)}</td>
+                                <td style="font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(exp)}</td>
+                                <td><button class="btn-danger" onclick="releaseLock('${escapeHtml(l.file_path)}')">Release</button></td>
+                            </tr>
+                        `;
+                    }).join('');
                 }
-            } catch (err) {
-                console.error(err);
-                document.getElementById('liveStatus').innerText = 'Sync Error';
+            } catch (e) {
+                console.error(e);
             }
         }
 
-        function renderDashboard(data) {
-            const entries = data.entries || [];
-            
-            // Metrics calculation
-            const uniqueAgents = new Set(entries.map(e => e.agent_id)).size;
-            const activeTasks = entries.filter(e => e.status === 'in_progress' || e.status === 'blocked').length;
-            let totalDecisions = 0;
-            let totalLearnings = 0;
-            entries.forEach(e => {
-                totalDecisions += (e.decisions_made || []).length;
-                totalLearnings += (e.learnings || []).length;
+        async function loadKnowledge(searchQuery = '') {
+            try {
+                const url = searchQuery ? `/api/search?q=${encodeURIComponent(searchQuery)}` : '/api/knowledge';
+                const res = await fetch(url);
+                const data = await res.json();
+                const items = data.knowledge || [];
+                
+                const deadEnds = items.filter(k => k.type === 'dead_end').length;
+                const verified = items.length - deadEnds;
+                document.getElementById('metricKnowledge').innerText = verified;
+                document.getElementById('metricDeadEnds').innerText = deadEnds;
+                document.getElementById('knowledgeBadge').innerText = `${items.length} Records`;
+
+                const tbody = document.getElementById('knowledgeBody');
+                if (items.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="4" class="empty-state">No knowledge or dead ends matching query.</td></tr>';
+                } else {
+                    tbody.innerHTML = items.map(k => {
+                        const isDeadEnd = k.type === 'dead_end';
+                        const badgeColor = isDeadEnd ? 'var(--rose)' : 'var(--emerald)';
+                        const bgSubtle = isDeadEnd ? 'var(--rose-subtle)' : 'var(--emerald-subtle)';
+                        return `
+                            <tr>
+                                <td><span class="status-badge" style="background: ${bgSubtle}; color: ${badgeColor};">${escapeHtml(k.type)}</span></td>
+                                <td style="font-family: var(--font-mono); font-weight: 500;">${escapeHtml(k.trigger_pattern)}</td>
+                                <td>
+                                    <div style="font-size: 0.75rem; color: var(--text-muted);">Cause: ${escapeHtml(k.root_cause)}</div>
+                                    <div style="font-weight: 500; color: ${isDeadEnd ? 'var(--amber)' : 'var(--emerald)'};">➜ ${escapeHtml(k.resolution_or_alternative)}</div>
+                                </td>
+                                <td><span class="agent-badge">${escapeHtml(k.agent_id)}</span></td>
+                            </tr>
+                        `;
+                    }).join('');
+                }
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        async function loadIntents() {
+            try {
+                const res = await fetch('/api/intent');
+                const data = await res.json();
+                const intents = data.intents || [];
+                document.getElementById('metricIntents').innerText = intents.length;
+                document.getElementById('intentsBadge').innerText = `${intents.length} Rules`;
+
+                const tbody = document.getElementById('intentsBody');
+                if (intents.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="4" class="empty-state">No repository constraints recorded.</td></tr>';
+                } else {
+                    tbody.innerHTML = intents.map(i => `
+                        <tr>
+                            <td><span class="status-badge" style="background: var(--cyan-subtle); color: var(--cyan);">${escapeHtml(i.category)}</span></td>
+                            <td style="font-weight: 600;">${escapeHtml(i.title)}</td>
+                            <td>${escapeHtml(i.constraint_body)}</td>
+                            <td><span class="agent-badge">${escapeHtml(i.enforced_by)}</span></td>
+                        </tr>
+                    `).join('');
+                }
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        async function loadState() {
+            try {
+                const res = await fetch('/api/state');
+                const data = await res.json();
+                document.getElementById('projectLabel').innerText = `Project: ${data.project_name || 'default'}`;
+                const entries = data.entries || [];
+                document.getElementById('eventsBadge').innerText = `${entries.length} Events`;
+
+                const tbody = document.getElementById('timelineBody');
+                if (entries.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="4" class="empty-state">No session activity recorded yet.</td></tr>';
+                } else {
+                    tbody.innerHTML = entries.map(e => {
+                        const time = e.timestamp.replace('T', ' ').split('.')[0];
+                        return `
+                            <tr>
+                                <td style="font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(time)}</td>
+                                <td><span class="agent-badge">${escapeHtml(e.agent_id)}</span></td>
+                                <td><span class="status-badge status-${e.status}">${escapeHtml(e.status)}</span></td>
+                                <td>
+                                    <div style="font-weight: 500;">${escapeHtml(e.active_task)}</div>
+                                    ${(e.decisions_made && e.decisions_made.length) ? `
+                                        <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 2px;">
+                                            🏛 Decided: ${e.decisions_made.map(escapeHtml).join('; ')}
+                                        </div>
+                                    ` : ''}
+                                </td>
+                            </tr>
+                        `;
+                    }).join('');
+                }
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        async function loadContext() {
+            try {
+                const res = await fetch('/api/context');
+                const text = await res.text();
+                document.getElementById('contextBox').innerText = text;
+            } catch (e) {}
+        }
+
+        async function handleLockSubmit(e) {
+            e.preventDefault();
+            const path = document.getElementById('lockPath').value.trim();
+            const agent = document.getElementById('lockAgent').value;
+            const intent = document.getElementById('lockIntent').value.trim();
+            const ttl = parseInt(document.getElementById('lockTTL').value, 10) || 300;
+
+            const res = await fetch('/api/lock', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ file_path: path, agent_id: agent, active_intent: intent, ttl_seconds: ttl })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                alert('Lock Acquisition Failed: ' + (data.message || data.error));
+            } else {
+                document.getElementById('lockPath').value = '';
+                document.getElementById('lockIntent').value = '';
+                refreshAll();
+            }
+        }
+
+        async function releaseLock(filePath) {
+            const res = await fetch('/api/unlock', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ file_path: filePath, force: true })
+            });
+            refreshAll();
+        }
+
+        async function handleDeadEndSubmit(e) {
+            e.preventDefault();
+            const trigger = document.getElementById('deTrigger').value.trim();
+            const cause = document.getElementById('deCause').value.trim();
+            const fix = document.getElementById('deFix').value.trim();
+            const agent = document.getElementById('deAgent').value;
+
+            await fetch('/api/knowledge', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type: 'dead_end', trigger_pattern: trigger, root_cause: cause, resolution_or_alternative: fix, agent_id: agent })
             });
 
-            document.getElementById('metricAgents').innerText = uniqueAgents;
-            document.getElementById('metricTasks').innerText = activeTasks;
-            document.getElementById('metricDecisions').innerText = totalDecisions;
-            document.getElementById('metricLearnings').innerText = totalLearnings;
-
-            // Active Agents Rendering
-            const activeList = document.getElementById('activeAgentsList');
-            const activeEntries = entries.filter(e => e.status === 'in_progress' || e.status === 'blocked');
-            
-            if (activeEntries.length === 0) {
-                activeList.innerHTML = '<div class="empty-state">No agents currently blocked or in progress. All tasks logged as completed.</div>';
-            } else {
-                activeList.innerHTML = activeEntries.map(e => `
-                    <div class="agent-card">
-                        <div class="agent-header">
-                            <span class="agent-tag">${escapeHtml(e.agent_id)}</span>
-                            <span class="status-badge status-${e.status}">${escapeHtml(e.status)}</span>
-                        </div>
-                        <div class="agent-task">${escapeHtml(e.active_task)}</div>
-                        ${(e.files_affected && e.files_affected.length > 0) ? `
-                            <div class="agent-files">
-                                ${e.files_affected.map(f => `<span class="file-pill">${escapeHtml(f)}</span>`).join('')}
-                            </div>
-                        ` : ''}
-                    </div>
-                `).join('');
-            }
-
-            // Timeline Rendering
-            const timelineList = document.getElementById('timelineList');
-            if (entries.length === 0) {
-                timelineList.innerHTML = '<div class="empty-state">No state entries recorded yet. Use the form on the right to dispatch an agent action.</div>';
-            } else {
-                timelineList.innerHTML = entries.map(e => {
-                    const time = e.timestamp.replace('T', ' ').split('.')[0];
-                    return `
-                        <div class="timeline-item">
-                            <div class="timeline-meta">
-                                <div>
-                                    <span class="agent-tag" style="margin-right: 8px;">${escapeHtml(e.agent_id)}</span>
-                                    <span class="status-badge status-${e.status}">${escapeHtml(e.status)}</span>
-                                </div>
-                                <span class="timeline-timestamp">${escapeHtml(time)}</span>
-                            </div>
-                            <div class="timeline-task">${escapeHtml(e.active_task)}</div>
-                            
-                            ${(e.decisions_made?.length || e.learnings?.length || e.files_affected?.length) ? `
-                                <div class="timeline-details">
-                                    ${(e.decisions_made && e.decisions_made.length) ? `
-                                        <div class="detail-row">
-                                            <span class="detail-label">🏛 Decided:</span>
-                                            <span class="detail-content">${e.decisions_made.map(escapeHtml).join('; ')}</span>
-                                        </div>
-                                    ` : ''}
-                                    ${(e.learnings && e.learnings.length) ? `
-                                        <div class="detail-row">
-                                            <span class="detail-label">💡 Learned:</span>
-                                            <span class="detail-content">${e.learnings.map(escapeHtml).join('; ')}</span>
-                                        </div>
-                                    ` : ''}
-                                    ${(e.files_affected && e.files_affected.length) ? `
-                                        <div class="detail-row">
-                                            <span class="detail-label">📁 Files:</span>
-                                            <span class="detail-content">${e.files_affected.map(f => `<code>${escapeHtml(f)}</code>`).join(', ')}</span>
-                                        </div>
-                                    ` : ''}
-                                </div>
-                            ` : ''}
-                        </div>
-                    `;
-                }).join('');
-            }
+            document.getElementById('deTrigger').value = '';
+            document.getElementById('deCause').value = '';
+            document.getElementById('deFix').value = '';
+            refreshAll();
         }
 
         async function handleLogSubmit(e) {
             e.preventDefault();
-            const agentId = document.getElementById('agentId').value;
-            const status = document.getElementById('taskStatus').value;
-            const task = document.getElementById('taskInput').value.trim();
-            const decision = document.getElementById('decisionInput').value.trim();
-            const learning = document.getElementById('learningInput').value.trim();
-            const files = document.getElementById('filesInput').value.trim();
+            const agent = document.getElementById('logAgent').value;
+            const status = document.getElementById('logStatus').value;
+            const task = document.getElementById('logTask').value.trim();
+            const decision = document.getElementById('logDecision').value.trim();
 
-            const payload = {
-                agent_id: agentId,
-                status: status,
-                active_task: task,
-                decisions_made: decision ? [decision] : [],
-                learnings: learning ? [learning] : [],
-                files_affected: files ? files.split(',').map(f => f.trim()).filter(Boolean) : []
-            };
+            await fetch('/api/log', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ agent_id: agent, status: status, active_task: task, decisions_made: decision ? [decision] : [] })
+            });
 
-            try {
-                const res = await fetch('/api/log', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
-                if (!res.ok) throw new Error('Log dispatch failed');
-                
-                // Clear input fields
-                document.getElementById('taskInput').value = '';
-                document.getElementById('decisionInput').value = '';
-                document.getElementById('learningInput').value = '';
-                document.getElementById('filesInput').value = '';
+            document.getElementById('logTask').value = '';
+            document.getElementById('logDecision').value = '';
+            refreshAll();
+        }
 
-                // Reload state immediately
-                await loadState();
-            } catch (err) {
-                alert('Failed to record state: ' + err.message);
-            }
+        let searchTimeout = null;
+        function handleSearch(query) {
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(() => {
+                loadKnowledge(query.trim());
+            }, 200);
         }
 
         function escapeHtml(text) {
@@ -839,9 +950,8 @@ HTML_DASHBOARD = """<!DOCTYPE html>
                 .replace(/'/g, "&#039;");
         }
 
-        // Auto-refresh poll every 2.5s for real-time multi-agent responsiveness
-        loadState();
-        setInterval(loadState, 2500);
+        refreshAll();
+        setInterval(refreshAll, 2500);
     </script>
 </body>
 </html>
@@ -849,44 +959,60 @@ HTML_DASHBOARD = """<!DOCTYPE html>
 
 
 class UnitumRequestHandler(http.server.BaseHTTPRequestHandler):
-    """Custom HTTP handler serving dashboard and REST endpoints."""
+    """Linear-grade REST handler serving dashboard and v2.0 memory endpoints."""
 
     def __init__(self, *args, db: Optional[DatabaseManager] = None, **kwargs):
         self.db = db or DatabaseManager()
+        self.lock_mgr = LockManager(self.db)
         super().__init__(*args, **kwargs)
 
     def do_GET(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
+        query = urllib.parse.parse_qs(parsed.query)
 
         if path in ("/", "/index.html"):
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Cache-Control", "no-cache")
             self.end_headers()
             self.wfile.write(HTML_DASHBOARD.encode("utf-8"))
 
         elif path == "/api/state":
             entries = self.db.get_entries(limit=50)
             data = {
-                "project_name": self.db.load_config().get("current_project", "default"),
+                "project_name": self.db.get_current_project(),
                 "entries": [e.model_dump() for e in entries],
             }
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.end_headers()
-            self.wfile.write(json.dumps(data).encode("utf-8"))
+            self._send_json(data)
+
+        elif path == "/api/locks":
+            locks = self.db.get_active_locks()
+            self._send_json({"locks": [l.model_dump() for l in locks]})
+
+        elif path == "/api/intent":
+            intents = self.db.get_intents()
+            self._send_json({"intents": [i.model_dump() for i in intents]})
+
+        elif path == "/api/knowledge":
+            knowledge = self.db.get_knowledge(limit=50)
+            self._send_json({"knowledge": [k.model_dump() for k in knowledge]})
+
+        elif path == "/api/search":
+            q = query.get("q", [""])[0]
+            results = self.db.search_knowledge(q, limit=20)
+            self._send_json({"knowledge": [r.model_dump() for r in results]})
 
         elif path == "/api/context":
-            entries = self.db.get_entries(limit=30)
-            formatter = ContextFormatter(entries)
-            md_text = formatter.to_markdown()
+            proj = self.db.get_current_project()
+            entries = self.db.get_entries(limit=30, project_name=proj)
+            intents = self.db.get_intents(project_name=proj)
+            knowledge = self.db.get_knowledge(limit=20, project_name=proj)
+            locks = self.db.get_active_locks(project_name=proj)
+            formatter = ContextFormatter(entries, intents, knowledge, locks, project_name=proj)
             self.send_response(200)
             self.send_header("Content-Type", "text/markdown; charset=utf-8")
-            self.send_header("Access-Control-Allow-Origin", "*")
             self.end_headers()
-            self.wfile.write(md_text.encode("utf-8"))
+            self.wfile.write(formatter.to_markdown().encode("utf-8"))
 
         else:
             self.send_response(404)
@@ -894,45 +1020,88 @@ class UnitumRequestHandler(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
-        if parsed.path == "/api/log":
-            content_length = int(self.headers.get("Content-Length", 0))
-            body = self.rfile.read(content_length)
-            try:
-                data = json.loads(body.decode("utf-8"))
+        path = parsed.path
+        length = int(self.headers.get("Content-Length", 0))
+        body = self.rfile.read(length)
+
+        try:
+            data = json.loads(body.decode("utf-8")) if body else {}
+
+            if path == "/api/lock":
+                success, lock, msg = self.lock_mgr.acquire_lock(
+                    file_path=data.get("file_path", ""),
+                    agent_id=data.get("agent_id", "human-dev"),
+                    active_intent=data.get("active_intent", "Editing file"),
+                    ttl_seconds=data.get("ttl_seconds", 300),
+                )
+                self._send_json({"success": success, "message": msg, "lock": lock.model_dump() if lock else None})
+
+            elif path == "/api/unlock":
+                success, msg = self.lock_mgr.release_lock(
+                    file_path=data.get("file_path", ""),
+                    agent_id=data.get("agent_id"),
+                    force=data.get("force", False),
+                )
+                self._send_json({"success": success, "message": msg})
+
+            elif path == "/api/knowledge":
+                item = SolvedKnowledge(
+                    type=data.get("type", "verified_solution"),
+                    trigger_pattern=data.get("trigger_pattern", ""),
+                    root_cause=data.get("root_cause", ""),
+                    resolution_or_alternative=data.get("resolution_or_alternative", ""),
+                    agent_id=data.get("agent_id", "human-dev"),
+                    project_name=self.db.get_current_project(),
+                )
+                self.db.add_knowledge(item)
+                self._send_json({"status": "ok", "knowledge_id": item.knowledge_id})
+
+            elif path == "/api/intent":
+                intent = ProjectIntent(
+                    category=data.get("category", "architecture"),
+                    title=data.get("title", ""),
+                    constraint_body=data.get("constraint_body", ""),
+                    enforced_by=data.get("enforced_by", "agent_rule"),
+                    project_name=self.db.get_current_project(),
+                )
+                self.db.add_intent(intent)
+                self._send_json({"status": "ok", "intent_id": intent.intent_id})
+
+            elif path == "/api/log":
                 entry = StateEntry(
                     agent_id=data.get("agent_id", "human-dev"),
                     status=data.get("status", "in_progress"),
-                    active_task=data.get("active_task", "Updated state from web visualizer"),
+                    active_task=data.get("active_task", ""),
                     decisions_made=data.get("decisions_made", []),
                     learnings=data.get("learnings", []),
                     files_affected=data.get("files_affected", []),
-                    project_name=data.get("project_name", self.db.load_config().get("current_project", "default")),
+                    project_name=self.db.get_current_project(),
                 )
                 self.db.add_entry(entry)
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Access-Control-Allow-Origin", "*")
+                self._send_json({"status": "ok", "entry_id": entry.entry_id})
+
+            else:
+                self.send_response(404)
                 self.end_headers()
-                self.wfile.write(json.dumps({"status": "ok", "entry_id": entry.entry_id}).encode("utf-8"))
-            except Exception as e:
-                self.send_response(400)
-                self.send_header("Content-Type", "application/json")
-                self.end_headers()
-                self.wfile.write(json.dumps({"error": str(e)}).encode("utf-8"))
-        else:
-            self.send_response(404)
-            self.end_headers()
+
+        except Exception as e:
+            self.send_response(400)
+            self._send_json({"error": str(e)})
+
+    def _send_json(self, data: Any, status: int = 200) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        self.wfile.write(json.dumps(data).encode("utf-8"))
 
     def log_message(self, format: str, *args) -> None:
-        # Suppress noisy standard request logging to keep console clean
         return
 
 
 def serve_dashboard(port: int = 8765, open_browser: bool = False, db: Optional[DatabaseManager] = None) -> None:
-    """Starts the Web Visualizer HTTP server on localhost."""
     db_instance = db or DatabaseManager()
-    
-    # Factory to inject DB into handler
+
     def handler_factory(*args, **kwargs):
         return UnitumRequestHandler(*args, db=db_instance, **kwargs)
 

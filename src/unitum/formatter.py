@@ -1,7 +1,6 @@
 """
-Context formatter for Unitum-AI.
-Generates token-optimized, dense Markdown and JSON views of cross-agent state
-tailored for LLM system prompts and passive file-based ingestion.
+Context formatter and prompt synthesizer for Unitum-AI v2.0.
+Generates token-budgeted, Tensona-grade Markdown and JSON context representations.
 """
 
 from __future__ import annotations
@@ -9,75 +8,87 @@ from __future__ import annotations
 import json
 from datetime import datetime
 from typing import List, Optional, Set
-from unitum.db import StateEntry
+
+from unitum.models import FileLock, ProjectIntent, SolvedKnowledge, StateEntry
 
 
 class ContextFormatter:
-    """Formats a list of StateEntry objects into LLM-optimized Markdown and JSON payloads."""
+    """Compiles multi-agent state into dense, token-budgeted Markdown and JSON payloads."""
 
-    def __init__(self, entries: List[StateEntry], project_name: Optional[str] = None):
-        self.entries = sorted(entries, key=lambda e: e.timestamp, reverse=True)
+    def __init__(
+        self,
+        entries: Optional[List[StateEntry]] = None,
+        intents: Optional[List[ProjectIntent]] = None,
+        knowledge: Optional[List[SolvedKnowledge]] = None,
+        locks: Optional[List[FileLock]] = None,
+        project_name: Optional[str] = None,
+    ):
+        self.entries = sorted(entries or [], key=lambda e: e.timestamp, reverse=True)
+        self.intents = intents or []
+        self.knowledge = sorted(knowledge or [], key=lambda k: k.timestamp, reverse=True)
+        self.locks = locks or []
         self.project_name = project_name or (self.entries[0].project_name if self.entries else "default")
 
-    def to_markdown(self, max_entries: int = 15, concise: bool = False) -> str:
-        """Generates a dense, token-budgeted Markdown document."""
-        if not self.entries:
-            return (
-                f"# Unitum Cross-Agent State: {self.project_name}\n\n"
-                f"_No shared context recorded yet. Use `unitum log` to initialize state._\n"
-            )
-
+    def to_markdown(self, max_entries: int = 10, concise: bool = False) -> str:
+        """Generates a structured, high-density Markdown document."""
         lines: List[str] = []
-        lines.append(f"# Unitum Shared Context Bus: [{self.project_name}]")
-        lines.append(f"> Auto-compiled state for multi-agent coordination. Read before planning or editing code.\n")
+        lines.append(f"# Unitum-AI State Bus: [{self.project_name}]")
+        lines.append(f"> Real-time shared memory, resource leases, project intent, and dead-end registry.\n")
 
-        # 1. Active Tasks & Agents
+        # 1. Active File Leases (Collision Radar)
+        lines.append("## 🔒 Active Resource Leases & File Locks")
+        if self.locks:
+            for l in self.locks:
+                lines.append(f"- **`{l.file_path}`** [LOCKED by `{l.agent_id}`]")
+                lines.append(f"  - _Intent:_ {l.active_intent} (Expires: `{l.expires_at}`)")
+        else:
+            lines.append("- _No active file locks. All resource trees unlocked._")
+        lines.append("")
+
+        # 2. Repository Intent & Architectural Constraints
+        if self.intents:
+            lines.append("## 🏛️ Repository Intent & System Constraints")
+            for intent in self.intents[:6]:
+                lines.append(f"- **[{intent.category.upper()}] {intent.title}**: {intent.constraint_body} _(Enforced by: {intent.enforced_by})_")
+            lines.append("")
+
+        # 3. Dead Ends & Known Pitfalls to Avoid
+        dead_ends = [k for k in self.knowledge if k.type == "dead_end"]
+        if dead_ends:
+            lines.append("## 🚫 Discovered Dead Ends & Pitfalls (DO NOT REPEAT)")
+            for d in dead_ends[:5]:
+                lines.append(f"- **{d.trigger_pattern}**: {d.root_cause} ➜ _Alternative:_ {d.resolution_or_alternative}")
+            lines.append("")
+
+        # 4. Solved Knowledge & Verified Fixes
+        verified = [k for k in self.knowledge if k.type in ("verified_solution", "library_quirk")]
+        if verified:
+            lines.append("## 💡 Solved Knowledge & Working Fixes")
+            for v in verified[:5]:
+                lines.append(f"- **{v.trigger_pattern}**: {v.resolution_or_alternative} _(Cause: {v.root_cause})_")
+            lines.append("")
+
+        # 5. Live Active Focus & Ongoing Tasks
         active_entries = [e for e in self.entries if e.status in ("in_progress", "blocked")]
-        lines.append("## ⚡ Current Active Focus & Blockers")
+        lines.append("## ⚡ Current Agent Focus")
         if active_entries:
             seen_agents: Set[str] = set()
             for entry in active_entries:
                 if entry.agent_id in seen_agents:
                     continue
                 seen_agents.add(entry.agent_id)
-                status_badge = "🔴 BLOCKED" if entry.status == "blocked" else "🟢 ACTIVE"
-                lines.append(f"- **{entry.agent_id}** [{status_badge}]: {entry.active_task}")
+                badge = "🔴 BLOCKED" if entry.status == "blocked" else "🟢 IN PROGRESS"
+                lines.append(f"- **{entry.agent_id}** [{badge}]: {entry.active_task}")
                 if entry.files_affected:
                     files_str = ", ".join(f"`{f}`" for f in entry.files_affected[:4])
-                    lines.append(f"  - _Touching:_ {files_str}")
+                    lines.append(f"  - _Files:_ {files_str}")
         else:
-            latest = self.entries[0]
-            lines.append(f"- _No active blockers. Last task by `{latest.agent_id}`: {latest.active_task} ({latest.status})_")
+            lines.append("- _No active blockers. Agents currently idle or tasks completed._")
         lines.append("")
 
-        # 2. Key Architectural & Code Decisions
-        decisions: List[str] = []
-        for e in self.entries:
-            for d in e.decisions_made:
-                if d and d not in decisions:
-                    decisions.append(f"- **[{e.agent_id}]** {d}")
-        
-        if decisions:
-            lines.append("## 🏛️ Key Architectural & Implementation Decisions")
-            lines.extend(decisions[:8])
-            lines.append("")
-
-        # 3. Accumulated Learnings & Gotchas
-        learnings: List[str] = []
-        for e in self.entries:
-            for l in e.learnings:
-                if l and l not in learnings:
-                    learnings.append(f"- **[{e.agent_id}]** {l}")
-
-        if learnings:
-            lines.append("## 💡 Discovered Learnings & Nuances")
-            lines.extend(learnings[:8])
-            lines.append("")
-
-        # 4. Recent Timeline / History
-        lines.append("## 📜 Recent Activity Log")
-        display_entries = self.entries[:max_entries]
-        for e in display_entries:
+        # 6. Recent Chronological Timeline
+        lines.append("## 📜 Recent Activity Stream")
+        for e in self.entries[:max_entries]:
             time_str = e.timestamp.replace("T", " ").split(".")[0]
             status_icon = {
                 "in_progress": "⏳",
@@ -86,15 +97,11 @@ class ContextFormatter:
                 "pivot": "🔄",
             }.get(e.status, "📌")
 
-            lines.append(f"### {status_icon} `{time_str}` | `{e.agent_id}` ({e.status})")
-            lines.append(f"- **Task:** {e.active_task}")
+            lines.append(f"- `{time_str}` {status_icon} **{e.agent_id}** ({e.status}): {e.active_task}")
             if e.decisions_made and not concise:
-                lines.append(f"- **Decisions:** {'; '.join(e.decisions_made)}")
-            if e.learnings and not concise:
-                lines.append(f"- **Learnings:** {'; '.join(e.learnings)}")
-            if e.files_affected:
-                lines.append(f"- **Files touched:** {', '.join(f'`{f}`' for f in e.files_affected)}")
-            lines.append("")
+                lines.append(f"  - _Decisions:_ {'; '.join(e.decisions_made)}")
+            if e.files_affected and not concise:
+                lines.append(f"  - _Files:_ {', '.join(f'`{f}`' for f in e.files_affected)}")
 
         return "\n".join(lines).strip() + "\n"
 
@@ -103,6 +110,9 @@ class ContextFormatter:
         data = {
             "project_name": self.project_name,
             "generated_at": datetime.utcnow().isoformat() + "Z",
+            "active_locks": [l.model_dump() for l in self.locks],
+            "project_intents": [i.model_dump() for i in self.intents],
+            "solved_knowledge": [k.model_dump() for k in self.knowledge],
             "total_entries": len(self.entries),
             "entries": [e.model_dump() for e in self.entries],
         }
@@ -110,10 +120,10 @@ class ContextFormatter:
 
     def to_prompt_context(self, max_lines: int = 40) -> str:
         """Generates a compact, ultra-dense snippet intended for system prompt injection."""
-        full_md = self.to_markdown(max_entries=8, concise=True)
+        full_md = self.to_markdown(max_entries=6, concise=True)
         lines = full_md.splitlines()
         if len(lines) > max_lines:
             truncated = lines[:max_lines]
-            truncated.append("... [additional historical context truncated by Unitum]")
+            truncated.append("... [additional context truncated by Unitum-AI]")
             return "\n".join(truncated)
         return full_md

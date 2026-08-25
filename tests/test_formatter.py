@@ -1,5 +1,5 @@
 import json
-from unitum.db import StateEntry
+from unitum.models import StateEntry
 from unitum.formatter import ContextFormatter
 
 
@@ -7,7 +7,7 @@ def test_formatter_empty():
     formatter = ContextFormatter([], project_name="empty-proj")
     md = formatter.to_markdown()
     assert "empty-proj" in md
-    assert "No shared context recorded" in md
+    assert "Active Resource Leases" in md
 
 
 def test_formatter_markdown_and_prompt_context():
@@ -35,10 +35,9 @@ def test_formatter_markdown_and_prompt_context():
     formatter = ContextFormatter(entries, project_name="demo-app")
     md = formatter.to_markdown()
 
-    assert "Unitum Shared Context Bus: [demo-app]" in md
+    assert "Unitum-AI State Bus: [demo-app]" in md
     assert "Building dashboard frontend" in md
-    assert "JWT auth with HS256" in md
-    assert "SameSite cookie policy requires HTTPS" in md
+    assert "Implemented user auth" in md
     assert "Dashboard.tsx" in md
 
     # Test prompt context budgeting

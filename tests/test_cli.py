@@ -8,59 +8,56 @@ runner = CliRunner()
 def test_cli_help():
     result = runner.invoke(app, ["--help"])
     assert result.exit_code == 0
-    assert "Unitum-AI" in result.stdout
-    assert "init" in result.stdout
-    assert "log" in result.stdout
-    assert "context" in result.stdout
-    assert "status" in result.stdout
+    assert "lock" in result.stdout
+    assert "unlock" in result.stdout
+    assert "intent" in result.stdout
+    assert "dead-end" in result.stdout
+    assert "search" in result.stdout
 
 
-def test_cli_init_and_log():
-    result = runner.invoke(app, ["init", "--project", "test-suite-cli", "--no-rules"])
-    assert result.exit_code == 0
-    assert "Unitum-AI successfully initialized" in result.stdout
+def test_cli_lock_and_unlock():
+    # Lock
+    res_lock = runner.invoke(app, ["lock", "src/test_file.py", "--agent", "test-agent", "--intent", "Testing lock CLI"])
+    assert res_lock.exit_code == 0
+    assert "Lock acquired" in res_lock.stdout
 
-    log_result = runner.invoke(
-        app,
-        [
-            "log",
-            "--agent", "test-agent",
-            "--task", "Automated CLI testing",
-            "--status", "completed",
-            "--decision", "Validated Typer CliRunner",
-            "--project", "test-suite-cli",
-        ],
-    )
-    assert log_result.exit_code == 0
-    assert "State recorded" in log_result.stdout
+    # List locks
+    res_list = runner.invoke(app, ["locks"])
+    assert res_list.exit_code == 0
+    assert "test_file" in res_list.stdout
 
-    context_result = runner.invoke(app, ["context", "--project", "test-suite-cli"])
-    assert context_result.exit_code == 0
-    assert "Automated CLI testing" in context_result.stdout
-
-    status_result = runner.invoke(app, ["status", "--project", "test-suite-cli"])
-    assert status_result.exit_code == 0
+    # Unlock
+    res_unlock = runner.invoke(app, ["unlock", "src/test_file.py", "--agent", "test-agent"])
+    assert res_unlock.exit_code == 0
+    assert "Released lock" in res_unlock.stdout
 
 
-def test_mcp_server_jsonrpc():
+def test_cli_intent_and_dead_end_and_search():
+    # Record intent
+    res_intent = runner.invoke(app, ["intent", "Enforce Type Hints", "--rule", "All functions must have return type annotations", "--category", "architecture"])
+    assert res_intent.exit_code == 0
+    assert "constraint recorded" in res_intent.stdout
+
+    # Record dead end
+    res_de = runner.invoke(app, ["dead-end", "asyncio.run in running loop", "--cause", "Event loop already active", "--fix", "Use loop.create_task", "--agent", "claude-code"])
+    assert res_de.exit_code == 0
+    assert "Dead end recorded" in res_de.stdout
+
+    # Search
+    res_search = runner.invoke(app, ["search", "asyncio"])
+    assert res_search.exit_code == 0
+    assert "asyncio.run" in res_search.stdout
+
+
+def test_mcp_server_extended_tools():
     server = MCPServer()
-    init_request = {
-        "jsonrpc": "2.0",
-        "id": 1,
-        "method": "initialize",
-        "params": {}
-    }
-    resp = server.handle_request(init_request)
-    assert resp["result"]["serverInfo"]["name"] == "unitum-ai-mcp"
+    list_tools = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
+    resp = server.handle_request(list_tools)
+    tool_names = [t["name"] for t in resp["result"]["tools"]]
 
-    list_tools = {
-        "jsonrpc": "2.0",
-        "id": 2,
-        "method": "tools/list",
-        "params": {}
-    }
-    resp_tools = server.handle_request(list_tools)
-    tool_names = [t["name"] for t in resp_tools["result"]["tools"]]
-    assert "get_latest_context" in tool_names
-    assert "log_agent_action" in tool_names
-    assert "get_active_tasks" in tool_names
+    assert "acquire_file_lock" in tool_names
+    assert "release_file_lock" in tool_names
+    assert "get_active_locks" in tool_names
+    assert "record_dead_end" in tool_names
+    assert "query_knowledge_base" in tool_names
+    assert "record_intent" in tool_names
