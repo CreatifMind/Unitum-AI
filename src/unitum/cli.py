@@ -308,6 +308,27 @@ def sync_cmd(
             raise typer.Exit(code=1)
 
 
+@app.command(name="ui")
+def ui_cmd(
+    port: int = typer.Option(8765, "--port", "-p", help="Port to bind the visualizer dashboard to"),
+    open_browser: bool = typer.Option(True, "--open/--no-open", help="Automatically open visualizer in default browser"),
+):
+    """Launch real-time interactive web dashboard and visualizer on localhost."""
+    from unitum.web import serve_dashboard
+    db = DatabaseManager()
+    console.print(
+        Panel.fit(
+            f"[bold green]⚡ Unitum Web Visualizer is live![/]\n"
+            f"[dim]• Dashboard URL:[/] [bold cyan]http://127.0.0.1:{port}[/]\n"
+            f"[dim]• Real-time updates:[/] [yellow]Enabled (auto-polling & live state mirror)[/]\n"
+            f"[dim]• Press Ctrl+C to stop.[/]",
+            title="[bold yellow]Unitum-AI Localhost Visualizer[/]",
+            border_style="cyan",
+        )
+    )
+    serve_dashboard(port=port, open_browser=open_browser, db=db)
+
+
 @app.command(name="serve-mcp")
 def serve_mcp_cmd():
     """Run Model Context Protocol (MCP) server over STDIO for Cursor and Claude Desktop/Code."""
