@@ -1,0 +1,25 @@
+# ==============================================================================
+# UNITUM-AI CROSS-AGENT SHARED MEMORY PROTOCOL (.cursorrules)
+# ==============================================================================
+# You are collaborating in a multi-agent environment with Cursor, Claude Code,
+# Gemini CLI, and Human Developers. All state is coordinated via Unitum-AI.
+
+# RULE 1: INGEST SHARED CONTEXT BEFORE PLANNING OR CODING
+# At the start of a session or before proposing architectural changes,
+# inspect ~/.unitum/SHARED_CONTEXT.md to understand active tasks, past decisions,
+# and learned quirks from other agents.
+
+# RULE 2: AVOID COLLISION ON ACTIVE TASKS
+# Check "Current Active Focus" in ~/.unitum/SHARED_CONTEXT.md. Do not duplicate
+# work or overwrite files actively modified by other active agents.
+
+# RULE 3: RECORD STATE UPON TASK COMPLETION OR PIVOT
+# After finishing a feature, refactoring, fixing a bug, or making an architectural
+# decision, record it to the Unitum bus via the terminal:
+#
+#   unitum log --agent cursor-agent \
+#              --task "Implemented feature XYZ" \
+#              --status completed \
+#              --decision "Used SQLite WAL mode for concurrency" \
+#              --learning "Discovered sqlite3 PRAGMA busy_timeout requirement" \
+#              --files "src/db.py,src/cli.py"

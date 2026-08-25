@@ -1,0 +1,34 @@
+---
+description: Unitum AI Shared Working Memory & Context Bus
+globs: *
+alwaysApply: true
+---
+
+# Unitum-AI Cross-Agent Coordination Protocol
+
+This repository is synchronized with **Unitum-AI**, a zero-friction cross-agent shared working memory bus.
+
+## Passive Context Reading
+- Before beginning any architectural reasoning, file editing, or debugging, review the latest shared context located at `~/.unitum/SHARED_CONTEXT.md` or via MCP tool `get_latest_context`.
+- Pay special attention to:
+  1. **⚡ Current Active Focus & Blockers**: Ensure you do not duplicate or conflict with other active agents.
+  2. **🏛️ Key Architectural & Implementation Decisions**: Adhere to established architectural standards.
+  3. **💡 Discovered Learnings & Nuances**: Avoid known pitfalls and edge cases previously discovered.
+
+## State Logging Protocol
+Whenever you complete a meaningful task, make an architectural pivot, or discover an important learning, run:
+```bash
+unitum log --agent cursor-agent \
+           --task "<Summary of task performed>" \
+           --status completed \
+           --decision "<Key architectural choice>" \
+           --learning "<Gotcha or discovery>" \
+           --files "<file1.py,file2.py>"
+```
+If you encounter a blocker:
+```bash
+unitum log --agent cursor-agent \
+           --task "<Blocked task summary>" \
+           --status blocked \
+           --learning "<Reason for blockage / missing dependency>"
+```
